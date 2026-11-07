@@ -1,0 +1,4 @@
+interface:
+  display_name: "RTD 离线文档"
+  short_description: "生成橙色默认主题的离线 HTML 技术文档，含配色切换、目录与 PDF 打印"
+  default_prompt: "使用 $rtd-html-docs，根据提供的内容生成默认橙色、可切换配色并支持保存 PDF 的单文件 HTML 文档。"
