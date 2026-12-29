@@ -2,23 +2,49 @@
 
 ## 页面与组件
 
-模板来自用户确认的 Read the Docs 风格文档。桌面侧栏宽 300px，正文最大宽 1100px；760px 以下切换为顶部目录。以正文可读性为准调整内容宽度，避免用字体缩小来容纳长表格。
+模板采用 Read the Docs 风格。桌面侧栏宽 300px，中等宽度收至 260px。主栏居中，最大宽 1030px，段落和列表限宽 44em。表格、代码和图示可使用整个主栏。屏宽不超过 760px 时，配色与打印并入页头，横向目录吸顶。保留正文的自然字号，让宽内容在自己的容器内滚动。
 
 | 内容 | 复用结构 |
 | --- | --- |
 | 正文段落 | `p`、`ul`、`ol`，章节标题由渲染器生成 |
 | 次级标题 | `h3`、`h4`，保持有序层级 |
-| 提示 / 警告 | `div.callout` / `div.callout.amber`，用文字说明含义 |
+| 提示 / 警告 | `div.callout` / `div.callout.amber`，首段用 `p` 包裹，模板自动添加图标。可用 `strong` 标出简短标题 |
 | 参数与对照表 | `div.table-wrap > table`，包含 `thead` 与 `tbody` |
 | 行内代码 | `code`；转义代码中的 HTML 字符 |
-| 代码块 | `pre > code`；保留缩进和换行 |
+| 代码块 | `pre > code`，保留缩进和换行。可用 `data-lang` 标注语言 |
 | 折叠示例 | `details > summary`，打印自动展开 |
 | 关系图 | `figure > div.diagram > svg`，为 SVG 提供标题和描述 |
 | 宽架构图 | 为图容器增加 `architecture-diagram`，保留横向滚动与打印缩放 |
 | 并列内容 | 按需要使用 `cards / card`、`two-col`、`steps / step` |
 | 补充说明 | `p.small`、`p.caption` |
 
-章节按实际内容组织，不复制参考文档的 14 章、项目名、历史版本或审核结论。用户只要求风格调整时不要改写技术内容。
+章节按实际内容组织。用户只要求风格调整时保留技术内容。
+
+### 命令与示例
+
+```html
+<pre data-lang="终端"><code>node scripts/render.mjs --input guide.json --output guide.html</code></pre>
+<pre data-lang="JSON"><code>{"title":"安装指南"}</code></pre>
+<div class="callout amber"><p><strong>覆盖文件</strong> 确认要替换已有文件后再添加 <code>--force</code>。</p></div>
+```
+
+- 终端、Bash、Shell、PowerShell 等单行命令可自动折行，提示符由模板提供。复制只取代码文本，保留原始空格和换行。多行代码在窄屏按原格式滚动。
+- 模板给单行命令和 JSON 着色，也识别 `code.language-json` 等语言标记。其他语言保留文本和已有标记。普通 `pre > code` 也带复制按钮。自带复制控件的代码块可在 `pre` 添加 `data-no-copy`。
+
+### 参数表
+
+用 `div.table-wrap` 包裹表格。对于三列或四列的简单参数表，把字段名放在第一列，较短的类型、必填状态等放在中间，较长的说明放在末列。
+
+```html
+<div class="table-wrap">
+  <table class="field-list">
+    <thead><tr><th>参数</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
+    <tbody><tr><td><code>title</code></td><td>字符串</td><td>是</td><td>显示在文档顶部的标题。</td></tr></tbody>
+  </table>
+</div>
+```
+
+屏宽不超过 540px 时，末列说明移到字段名下方。常见的中英文参数表头可自动识别，其他表头用 `class="field-list"` 明确指定。对照表可在 `table` 上设置 `data-layout="scroll"` 保留原列布局。含合并单元格或多行表头的表格自动保留原布局。
 
 ## 颜色
 

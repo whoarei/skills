@@ -75,7 +75,7 @@ async function main() {
     SUBTITLE_HTML: subtitle ? `<div class="sub">${escapeHTML(subtitle)}</div>` : '',
     SIDEBAR_LINKS: sections.map(section => `      <a href="#${section.id}"><span>${section.number}</span>${escapeHTML(section.title)}</a>`).join('\n'),
     SIDEBAR_META_HTML: [...metadata.map(escapeHTML), '单文件 HTML · 支持离线阅读'].join('<br>'),
-    DOCUMENT_META: escapeHTML(text(spec.eyebrow, 'eyebrow') || [subtitle, ...metadata].filter(Boolean).join(' / ') || title),
+    DOCUMENT_META: escapeHTML(text(spec.eyebrow, 'eyebrow') || [subtitle, ...metadata].filter(Boolean).join(' / ')),
     INTRO_HTML: fragment(spec.introHtml, 'introHtml'),
     SECTIONS_HTML: sections.map(section => `    <section class="section" id="${section.id}">\n      <div class="section-head"><span class="section-num">${section.number}</span><h2>${escapeHTML(section.title)}</h2></div>\n${section.html}\n    </section>`).join('\n\n'),
     FOOTER_HTML: [footer && escapeHTML(footer), '单文件 HTML · 支持离线阅读与打印 / 保存 PDF'].filter(Boolean).join('<br>')

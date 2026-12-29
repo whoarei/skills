@@ -83,6 +83,7 @@ async function main() {
     const page = await context.newPage();
     page.on('pageerror', error => pageErrors.push(error.message));
     await page.goto(pathToFileURL(input).href, { waitUntil: 'load' });
+    const responsive = await page.locator('html').getAttribute('data-rtd-layout') === '2';
     assert(await page.locator('main h1').count() === 1, 'The document must have one main title');
     const directory = await page.evaluate(() => {
       const ids = Array.from(document.querySelectorAll('[id]'), node => node.id);
@@ -131,6 +132,7 @@ async function main() {
     report.checks.palettes = themeIds.length;
     report.checks.printColorsFollowSelection = true;
     const viewports = [[1440, 1000], [1024, 768], [390, 844]];
+    if (responsive) viewports.push([320, 640]);
     for (const [width, height] of viewports) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => scrollTo(0, 0));
@@ -139,10 +141,28 @@ async function main() {
         const layout = await page.evaluate(() => {
           const button = document.getElementById('print-button').getBoundingClientRect();
           const select = document.getElementById('theme-select').getBoundingClientRect();
-          return { width: document.documentElement.scrollWidth, buttonVisible: button.width > 0 && button.top >= 0 && button.bottom <= innerHeight, selectorFits: select.left >= 0 && select.right <= innerWidth };
+          const fits = rect => rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+          return { width: document.documentElement.scrollWidth, buttonVisible: fits(button), selectorFits: fits(select) };
         });
         assert(layout.width <= width, `Page overflow at ${width}px in ${theme}`);
         assert(layout.buttonVisible && layout.selectorFits, `Controls are clipped at ${width}px in ${theme}`);
+      }
+      if (responsive && width <= 540) {
+        const mobile = await page.evaluate(() => {
+          const visible = selector => Array.from(document.querySelectorAll(selector)).filter(node => node.clientWidth > 0);
+          const commands = visible('main .shell-line pre');
+          const fields = visible('main table[data-fields]');
+          return {
+            commands: commands.length, fields: fields.length,
+            commandsFit: commands.every(pre => pre.scrollWidth <= pre.clientWidth + 1),
+            fieldsFit: fields.every(table => table.scrollWidth <= table.parentElement.clientWidth + 1 &&
+              Array.from(table.tBodies).every(body => Array.from(body.rows).every(row =>
+                row.lastElementChild.getBoundingClientRect().top >= row.firstElementChild.getBoundingClientRect().bottom - 1)))
+          };
+        });
+        assert(mobile.commandsFit, `Single-line command requires horizontal scrolling at ${width}px`);
+        assert(mobile.fieldsFit, `Parameter table did not reflow at ${width}px`);
+        (report.checks.mobileComponents ??= {})[width] = mobile;
       }
       if (width === 390) {
         await page.locator('#theme-select').selectOption(defaultTheme);
@@ -162,6 +182,15 @@ async function main() {
     }, href);
     assert(targetVisible, 'Directory click did not reveal its section');
     report.checks.anchorNavigation = true;
+    if (responsive) {
+      const last = page.locator('.sidebar nav a').last();
+      await last.click();
+      await page.waitForFunction(() => {
+        const current = document.querySelector('.sidebar nav a[aria-current="location"]');
+        return current && current === document.querySelector('.sidebar nav a:last-child') && current.hash === location.hash;
+      }, null, { timeout: 3000 });
+      report.checks.lastSectionActive = true;
+    }
     await page.evaluate(() => { window.__rtdPrintCalled = false; window.print = () => { window.__rtdPrintCalled = true; }; });
     await page.locator('#print-button').click();
     assert(await page.evaluate(() => window.__rtdPrintCalled), 'PDF button did not call window.print()');
@@ -175,6 +204,7 @@ async function main() {
     await page.locator('#theme-select').selectOption(defaultTheme);
     await page.emulateMedia({ media: 'print' });
     assert(await page.locator('.sidebar').isHidden(), 'PDF export must use print layout');
+    if (responsive) assert(await page.locator('.code-bar:visible').count() === 0, 'Code controls are visible in print');
     await page.pdf({ path: path.join(outputDir, 'print-check.pdf'), format: 'A4', printBackground: true, preferCSSPageSize: true });
     await page.emulateMedia({ media: 'screen' });
     assert(JSON.stringify(states) === JSON.stringify(await page.locator('details').evaluateAll(nodes => nodes.map(node => node.open))), 'Generating PDF changed expanded states');
@@ -199,6 +229,25 @@ async function main() {
     await noJS.goto(pathToFileURL(input).href);
     assert(await noJS.locator('main h1').isVisible() && await noJS.locator('.theme-control').isHidden(), 'The document is not readable without JavaScript');
     assert((await palette(noJS)).theme === defaultTheme, 'The default palette requires JavaScript');
+    if (responsive) {
+      // Compare with the unenhanced source. Never write test data to the system clipboard.
+      const original = await noJS.locator('main pre > code').allTextContents();
+      const enhanced = await blocked.locator('main pre > code').allTextContents();
+      assert(JSON.stringify(original) === JSON.stringify(enhanced), 'Code text changed during highlighting');
+      const copied = await blocked.evaluate(async () => {
+        const texts = [];
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => texts.push(text) } });
+        const controls = document.querySelectorAll('main .snippet .copy-code');
+        for (const button of controls) {
+          button.click();
+          await Promise.resolve();
+          if (texts.at(-1) !== button.closest('.snippet').querySelector('pre > code').textContent) return -1;
+        }
+        return texts.length;
+      });
+      assert(copied === await noJS.locator('main pre:not([data-no-copy]) > code').count(), 'Copy controls are missing or returned different text');
+      report.checks.copiedCodeBlocks = copied;
+    }
     await noJSContext.close();
     report.checks.noJavaScriptFallback = true;
     assert(pageErrors.length === 0, `Browser errors: ${pageErrors.join('; ')}`);
